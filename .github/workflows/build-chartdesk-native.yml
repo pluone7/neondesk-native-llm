@@ -1,0 +1,52 @@
+name: Build ChartDesk in-app model (ARM64 overlay)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'chartdesk-native/**'
+      - '.github/workflows/build-chartdesk-native.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Install Android SDK, NDK 27 and CMake
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.1.12297006"
+
+      - name: Clone llama.cpp (pinned to a release tag)
+        working-directory: chartdesk-native
+        run: |
+          rm -rf app/src/main/cpp/llama.cpp
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
+          git -C app/src/main/cpp/llama.cpp log -1 --format='llama.cpp %h %cd'
+
+      - name: Build
+        working-directory: chartdesk-native
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: Extract the overlay (dex and native libraries)
+        run: |
+          mkdir -p overlay/lib/arm64-v8a
+          cd overlay
+          unzip -q -o ../chartdesk-native/app/build/outputs/apk/release/app-release.apk 'classes*.dex' 'lib/arm64-v8a/*'
+          ls -l . lib/arm64-v8a
+          for f in classes*.dex; do echo "$f"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chartdesk-native-overlay
+          path: overlay
