@@ -341,6 +341,37 @@ public class LocalLlmBridge {
         });
     }
 
+    /* Delete a downloaded or copied .gguf. Returns "ok" or a short reason. Only .gguf files in the models folder or Downloads are touched. */
+    @JavascriptInterface
+    public String deleteModel(final String path) {
+        try {
+            if (path == null) return "no file";
+            File f = new File(path).getCanonicalFile();
+            if (!f.getName().toLowerCase().endsWith(".gguf")) return "not a .gguf file";
+            boolean allowed = false;
+            File md = modelsDir().getCanonicalFile();
+            if (f.getParentFile() != null && f.getParentFile().equals(md)) allowed = true;
+            try {
+                File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (dl != null && f.getParentFile() != null && f.getParentFile().equals(dl.getCanonicalFile())) allowed = true;
+            } catch (Throwable ignored) {}
+            if (!allowed) return "outside the model folders";
+            if (f.getAbsolutePath().equals(currentPath)) {
+                if (libLoaded) nativeUnload();
+                currentPath = "";
+                currentName = "";
+                currentSizeMb = 0;
+            }
+            SharedPreferences sp = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (f.getAbsolutePath().equals(sp.getString(KEY_LAST_MODEL, ""))) sp.edit().remove(KEY_LAST_MODEL).apply();
+            if (!f.exists()) return "already gone";
+            if (f.delete()) return "ok";
+            return "the phone would not delete it (delete it from Files)";
+        } catch (Throwable t) {
+            return "failed: " + t.getMessage();
+        }
+    }
+
     @JavascriptInterface
     public void completeAsync(final String reqId, final String sysPrompt, final String userPrompt, final int maxTokens) {
         llmExec.execute(new Runnable() {
