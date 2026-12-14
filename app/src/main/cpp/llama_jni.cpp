@@ -59,9 +59,7 @@ Java_com_neondesk_lite_LocalLlmBridge_nativeLoad(JNIEnv * env, jclass, jstring j
     }
 
     llama_model_params mp = llama_model_default_params();
-    mp.n_gpu_layers = 0;
-    mp.use_mmap = true;
-    mp.use_mlock = false;
+    mp.n_gpu_layers = 0;   // default load_mode already uses mmap in 2026 llama.cpp
 
     LOGI("Loading GGUF model: %s", path.c_str());
     g_model = llama_model_load_from_file(path.c_str(), mp);
@@ -125,6 +123,7 @@ Java_com_neondesk_lite_LocalLlmBridge_nativeComplete(
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = (uint32_t)std::max(1024, n_prompt + gen_max + 64);
     cp.n_batch = (uint32_t)std::max(512, n_prompt);
+    cp.n_ubatch = 512;
     cp.n_threads = threads;
     cp.n_threads_batch = threads;
     cp.no_perf = true;

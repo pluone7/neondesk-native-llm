@@ -46,7 +46,7 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'neondesk190' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'neondesk' }}
           KEY_PASS: ${{ secrets.KEY_PASS || 'neondesk190' }}
-        run: gradle :app:assembleRelease --stacktrace
+        run: gradle :app:assembleRelease --info --stacktrace
 
       - name: Rename & Upload Signed APK Artifact
         run: |
