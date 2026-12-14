@@ -3,7 +3,11 @@ package com.chartdesk.lite;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.os.Environment;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -47,6 +51,7 @@ public class LocalLlmBridge {
     private final ExecutorService llmExec = Executors.newSingleThreadExecutor();
     private final ExecutorService ioExec = Executors.newSingleThreadExecutor();
     private volatile WebView webView;
+    private volatile Activity activity;
     private volatile boolean loading = false;
     private volatile boolean busy = false;
     private volatile String currentPath = "";
@@ -74,6 +79,7 @@ public class LocalLlmBridge {
         try {
             LocalLlmBridge b = get(act);
             wv.addJavascriptInterface(b, "ChartLLM");
+            b.activity = act;
             b.attach(wv);
         } catch (Throwable ignored) { /* ChartDesk runs without the in-app model */ }
     }
@@ -157,6 +163,39 @@ public class LocalLlmBridge {
             }
         }
         return arr.toString();
+    }
+
+    /* Pick any .gguf from the phone's storage: a headless fragment hosts the system file picker, so the hand-built shell needs no result hook. */
+    @JavascriptInterface
+    public void pickModel() {
+        final Activity act = this.activity;
+        if (act == null) { postProgress(-1, "No window to open the file picker from"); return; }
+        act.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try { act.getFragmentManager().beginTransaction().add(new PickFrag(), "cdgguf").commitAllowingStateLoss(); }
+                catch (Throwable t) { postProgress(-1, "Could not open the file picker: " + t.getMessage()); }
+            }
+        });
+    }
+
+    public static class PickFrag extends android.app.Fragment {
+        @Override public void onCreate(Bundle b) {
+            super.onCreate(b);
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            try { startActivityForResult(i, 7391); } catch (Throwable t) { done(); }
+        }
+        private void done() { try { getFragmentManager().beginTransaction().remove(this).commitAllowingStateLoss(); } catch (Throwable ignored) {} }
+        @Override public void onActivityResult(int rq, int rs, Intent d) {
+            done();
+            if (rq != 7391 || rs != Activity.RESULT_OK || d == null || d.getData() == null || INSTANCE == null) return;
+            Uri u = d.getData(); String name = null;
+            try (Cursor c = getActivity().getContentResolver().query(u, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) { int ix = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (ix >= 0) name = c.getString(ix); }
+            } catch (Throwable ignored) {}
+            INSTANCE.importFromUri(u, name);
+        }
     }
 
     public void importFromUri(final Uri uri, final String displayName) {
