@@ -1,0 +1,77 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.neondesk.lite'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.neondesk.lite"
+        minSdk 26
+        targetSdk 29
+        versionCode 190
+        versionName "19.0"
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++17 -O3 -fno-finite-math-only"
+                arguments "-DANDROID_STL=c++_shared",
+                          "-DBUILD_SHARED_LIBS=OFF",
+                          "-DLLAMA_BUILD_TESTS=OFF",
+                          "-DLLAMA_BUILD_EXAMPLES=OFF",
+                          "-DLLAMA_BUILD_SERVER=OFF",
+                          "-DLLAMA_BUILD_TOOLS=OFF",
+                          "-DLLAMA_BUILD_COMMON=OFF",
+                          "-DLLAMA_CURL=OFF",
+                          "-DGGML_OPENMP=OFF",
+                          "-DGGML_NATIVE=OFF",
+                          "-DGGML_LLAMAFILE=OFF",
+                          "-DGGML_BACKEND_DL=OFF"
+            }
+        }
+    }
+
+    signingConfigs {
+        release {
+            def ks = file("neondesk-release.jks")
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv("KEYSTORE_PASS") ?: "neondesk190"
+                keyAlias System.getenv("KEY_ALIAS") ?: "neondesk"
+                keyPassword System.getenv("KEY_PASS") ?: "neondesk190"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (file("neondesk-release.jks").exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}

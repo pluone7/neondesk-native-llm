@@ -1,0 +1,60 @@
+name: Build NeonDesk Native LLM APK (ARM64)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Install Android SDK, NDK 27 & CMake 3.22.1
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager             "platforms;android-34"             "build-tools;34.0.0"             "ndk;27.1.12297006"             "cmake;3.22.1"
+
+      - name: Clone llama.cpp into native C++ tree
+        run: |
+          rm -rf app/src/main/cpp/llama.cpp
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
+
+      - name: Generate release keystore (if not provided via secret)
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/neondesk-release.jks
+          else
+            keytool -genkeypair -v               -keystore app/neondesk-release.jks               -keyalg RSA -keysize 2048 -validity 10000               -alias neondesk               -storepass neondesk190 -keypass neondesk190               -dname "CN=NeonDesk"
+          fi
+
+      - name: Compile ARM64 libneondesk_llama.so & Assemble Signed APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'neondesk190' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'neondesk' }}
+          KEY_PASS: ${{ secrets.KEY_PASS || 'neondesk190' }}
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: Rename & Upload Signed APK Artifact
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk NeonDesk-19.0-native-llm-arm64.apk
+          ls -lh NeonDesk-19.0-native-llm-arm64.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonDesk-19.0-native-llm-arm64
+          path: NeonDesk-19.0-native-llm-arm64.apk
